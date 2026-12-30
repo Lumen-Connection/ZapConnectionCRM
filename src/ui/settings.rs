@@ -8,9 +8,9 @@ impl App {
     pub fn settings_page(&mut self, ui: &mut Ui) {
         let t = self.t;
         full(ui, &t, |ui| {
-            ui.scope(|ui| { ui.set_max_width(620.0); tabs(ui, &t, &mut self.settings.tab, &[(0, "WhatsApp".into()), (1, "Lumen AI".into()), (2, "Ritmo".into()), (3, "Empresa".into()), (4, "Captação".into())]); });
+            ui.scope(|ui| { ui.set_max_width(620.0); tabs(ui, &t, &mut self.settings.tab, &[(0, "WhatsApp".into()), (1, "Lumen AI".into()), (2, "Ritmo".into()), (3, "Empresa".into()), (4, "Captação".into()), (5, "Sobre".into())]); });
             ui.add_space(8.0);
-            scroll("ajustes").show(ui, |ui| { ui.set_max_width(560.0); match self.settings.tab { 0 => self.set_whatsapp(ui), 1 => self.set_ai(ui), 2 => self.set_pace(ui), 3 => self.set_company(ui), _ => self.set_capture(ui) } });
+            scroll("ajustes").show(ui, |ui| { ui.set_max_width(560.0); match self.settings.tab { 0 => self.set_whatsapp(ui), 1 => self.set_ai(ui), 2 => self.set_pace(ui), 3 => self.set_company(ui), 4 => self.set_capture(ui), _ => self.set_about(ui) } });
         });
     }
     fn save_bar(&mut self, ui: &mut Ui) {
@@ -122,6 +122,17 @@ impl App {
         ui.horizontal(|ui| {
             if btn(ui, &t, "Guardar chave", !self.settings.google_key.trim().is_empty()) { self.key("google", true); }
             if self.core.google.lock().unwrap().is_some() && btn(ui, &t, "Remover chave", true) { self.settings.google_key.clear(); self.key("google", false); }
+        });
+    }
+    fn set_about(&mut self, ui: &mut Ui) {
+        let t = self.t;
+        ui.label(h2(concat!("Zap Connection ", env!("CARGO_PKG_VERSION"))));
+        ui.label("© 2026 Lumen Connection. CRM gratuito e de código aberto.");
+        ui.label("Você pode usar, estudar, modificar e distribuir este programa sob a licença AGPL-3.0. Quem distribui uma versão modificada, ou a oferece pela internet, precisa liberar o código dela sob a mesma licença.");
+        ui.label("O programa é fornecido sem nenhuma garantia. Não tem vínculo com o WhatsApp nem com a Meta.");
+        ui.horizontal(|ui| {
+            if primary(ui, &t, "Ver o código", true) { let _ = open::that_detached(env!("CARGO_PKG_REPOSITORY")); }
+            if btn(ui, &t, "Ler a licença", true) { let _ = open::that_detached(concat!(env!("CARGO_PKG_REPOSITORY"), "/blob/main/LICENSE")); }
         });
     }
     fn set_capture(&mut self, ui: &mut Ui) {

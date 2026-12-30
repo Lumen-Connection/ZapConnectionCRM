@@ -2,11 +2,16 @@
 
 CRM de prospecção e captação da Lumen Connection, com o WhatsApp dentro. É um programa de computador para Windows, feito em Rust com egui: não usa navegador, servidor nem conta de usuário.
 
+Gratuito e de código aberto, para quem não quer pagar por um CRM. **[Baixar a versão mais recente](https://github.com/Lumen-Connection/ZapConnectionCRM/releases/latest)**
+
+> **Não é da Lumen Connection?** O programa vem com os dados da Lumen. Antes de escrever para alguém, troque nome, site e oferta em **Ajustes > Empresa**. Sem isso, suas mensagens e a IA vão se apresentar como Lumen Connection.
+
 ## Usar
 
-1. Abra `Zap Connection.exe`.
-2. Em **Ajustes > WhatsApp**, clique em **Gerar QR code** e leia com o celular em **Aparelhos conectados**.
-3. Opcional: em **Ajustes > Lumen AI**, cole a chave da Anthropic para a IA escrever e qualificar.
+1. Baixe o ZIP, extraia e abra `Zap Connection.exe`. O programa não tem assinatura digital, então o Windows pode mostrar um aviso na primeira vez.
+2. Preencha **Ajustes > Empresa** com os dados da sua empresa.
+3. Em **Ajustes > WhatsApp**, clique em **Gerar QR code** e leia com o celular em **Aparelhos conectados**.
+4. Opcional: em **Ajustes > Lumen AI**, cole a chave da Anthropic para a IA escrever e qualificar. O CRM é gratuito, mas a Anthropic cobra o uso da IA na sua conta.
 
 Para conhecer sem conectar nada, abra com dados fictícios. Nenhuma mensagem sai do computador:
 
@@ -50,5 +55,11 @@ Outra pasta de dados: `--dados C:\pasta`. Busca real no OpenStreetMap: `cargo te
 | `src/wa.rs` | conexão com o WhatsApp e simulador |
 | `src/ai.rs`, `src/search.rs` | Claude e busca de empresas |
 | `src/ui/` | telas em egui |
+
+## Licença
+
+© 2026 Lumen Connection. Código sob a [GNU AGPL-3.0](LICENSE): você pode usar, modificar e distribuir, inclusive comercialmente. Quem distribui uma versão modificada, ou a oferece pela internet, precisa liberar o código dela sob a mesma licença. O programa é fornecido sem garantia.
+
+Projeto independente, sem vínculo com o WhatsApp ou a Meta.
 
 Fontes em `assets/`: Geist (OFL) e Lucide (ISC), com as licenças na mesma pasta.

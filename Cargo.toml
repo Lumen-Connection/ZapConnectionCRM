@@ -3,6 +3,9 @@ name = "zap-connection"
 version = "0.1.0"
 edition = "2024"
 description = "CRM de prospecção e captação da Lumen Connection com WhatsApp"
+license = "AGPL-3.0-only"
+repository = "https://github.com/Lumen-Connection/ZapConnectionCRM"
+publish = false
 
 [dependencies]
 anyhow = "1"
