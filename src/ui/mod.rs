@@ -52,7 +52,7 @@ impl App {
         t.apply(&cc.egui_ctx);
         let _ = core.ctx.set(cc.egui_ctx.clone());
         Self { t, page: Page::Chats, data: Data::default(), seen: (0, Page::Chats, None), loaded: Instant::now(), toasts: vec![], sel: None, chats: Default::default(), dialog: None, campaign: None,
-            leads: Default::default(), settings: settings::State::new(&set), drafts: HashMap::new(), week: 0, panel: true, core,
+            leads: Default::default(), settings: settings::State::new(&if set.ready { set } else { set.first_run() }), drafts: HashMap::new(), week: 0, panel: true, core,
             #[cfg(debug_assertions)] robot: robot::Robot::from_args() }
     }
     /// Executa uma mudança no banco, avisa se der errado e atualiza a tela.
@@ -99,7 +99,7 @@ impl App {
                 wa::State::On if self.core.demo => ("Demonstração", "Nada é enviado".into(), t.ok),
                 wa::State::On => ("WhatsApp conectado", w.me.as_deref().map(crate::rules::show_phone).unwrap_or_default(), t.ok),
                 wa::State::Connecting => ("Conectando", "Aguarde um instante".into(), t.gold), wa::State::Qr => ("Leia o QR code", "Em Ajustes".into(), t.gold),
-                wa::State::Off => ("WhatsApp desconectado", "Clique para conectar".into(), t.alert),
+                wa::State::Off => ("Desconectado", "Clique para conectar".into(), t.alert),
             };
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
@@ -156,6 +156,11 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut Ui, _f: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if !self.settings.form.ready {
+            egui::CentralPanel::no_frame().frame(Frame::new().fill(self.t.bg).inner_margin(Margin::same(14))).show(ui, |ui| self.setup_page(ui));
+            self.show_toasts(&ctx);
+            return;
+        }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N)) { self.dialog = Some(dialogs::Dialog::lead()); }
         for (i, n) in NAV.iter().enumerate() { if ctx.input_mut(|x| x.consume_key(Modifiers::COMMAND, [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8][i])) { self.page = n.0; } }
         if self.dialog.is_none() && self.page == Page::Chats && self.sel.is_some() && !egui::Popup::is_any_open(&ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) { self.sel = None; }

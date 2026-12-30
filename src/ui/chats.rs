@@ -86,7 +86,7 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(width, 210.0), Sense::hover());
             let (x0, x1, base) = (r.min.x + 30.0, r.max.x - 30.0, r.max.y - 34.0);
             // Escala: 0, 15 min, 1 h, 4 h, 24 h ou mais, em partes iguais.
-            const STOPS: [(f32, &str); 5] = [(0.0, "agora"), (15.0, "15 min"), (60.0, "1 hora"), (240.0, "4 horas"), (1440.0, "1 dia ou mais")];
+            const STOPS: [(f32, &str); 5] = [(0.0, "agora"), (15.0, "15 min"), (60.0, "1 hora"), (240.0, "4 horas"), (1440.0, "1 dia +")];
             let place = |min: f32| { for i in 0..4 { if min <= STOPS[i + 1].0 { return (i as f32 + (min - STOPS[i].0) / (STOPS[i + 1].0 - STOPS[i].0)) / 4.0; } } 1.0 };
             let xs: Vec<f32> = w.iter().map(|l| x0 + (x1 - x0) * place((now() - l.waiting_since.unwrap_or(0)) as f32 / 60_000.0)).collect();
             for i in 0..=80 {

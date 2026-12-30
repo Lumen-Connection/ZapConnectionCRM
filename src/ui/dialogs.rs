@@ -11,9 +11,9 @@ pub enum Dialog {
 }
 impl Dialog {
     pub fn lead() -> Self { Self::Lead(NewLead { source: "manual".into(), ..Default::default() }, String::new(), String::new()) }
-    pub fn meeting(lead: i64) -> Self { Self::Meeting { id: None, lead, title: "Conversa com a Lumen".into(), when: date_text(in_days(1, 10)), minutes: 30, place: String::new() } }
+    pub fn meeting(lead: i64) -> Self { Self::Meeting { id: None, lead, title: "Reunião".into(), when: date_text(in_days(1, 10)), minutes: 30, place: String::new() } }
     pub fn followup(lead: i64) -> Self { Self::Followup { lead, note: String::new(), when: date_text(in_days(2, 9)) } }
-    pub fn campaign(s: &Settings) -> Self { Self::Campaign(Campaign { city: "João Pessoa".into(), uf: "PB".into(), segment: "saude".into(), quantity: 50, signal: "sem_site".into(),
+    pub fn campaign(s: &Settings) -> Self { Self::Campaign(Campaign { uf: "PB".into(), segment: "saude".into(), quantity: 50, signal: "sem_site".into(),
         template: format!("Olá! Aqui é da {}. Encontrei a {{empresa}} em {{cidade}} e gostaria de apresentar o nosso trabalho. Faz sentido conversarmos? Se preferir não receber mensagens, é só avisar.", s.company), ..Default::default() }, true) }
 }
 impl App {

@@ -4,14 +4,14 @@ CRM de prospecção e captação da Lumen Connection, com o WhatsApp dentro. É 
 
 Gratuito e de código aberto, para quem não quer pagar por um CRM. **[Baixar a versão mais recente](https://github.com/Lumen-Connection/ZapConnectionCRM/releases/latest)**
 
-> **Não é da Lumen Connection?** O programa vem com os dados da Lumen. Antes de escrever para alguém, troque nome, site e oferta em **Ajustes > Empresa**. Sem isso, suas mensagens e a IA vão se apresentar como Lumen Connection.
+Na primeira vez, o programa pede o nome da sua empresa. As mensagens e a IA se apresentam com ele, e nada conecta nem é enviado antes disso.
 
 ## Usar
 
 1. Baixe o ZIP, extraia e abra `Zap Connection.exe`. O programa não tem assinatura digital, então o Windows pode mostrar um aviso na primeira vez.
-2. Preencha **Ajustes > Empresa** com os dados da sua empresa.
+2. Informe o nome da sua empresa. Site e oferta são opcionais e podem mudar depois em **Ajustes > Empresa**.
 3. Em **Ajustes > WhatsApp**, clique em **Gerar QR code** e leia com o celular em **Aparelhos conectados**.
-4. Opcional: em **Ajustes > Lumen AI**, cole a chave da Anthropic para a IA escrever e qualificar. O CRM é gratuito, mas a Anthropic cobra o uso da IA na sua conta.
+4. Opcional: em **Ajustes > Lumen AI**, escolha uma IA para escrever e qualificar. O CRM é gratuito, mas cada provedor cobra o uso na sua conta. Há modelos gratuitos no OpenRouter, e o Ollama roda no seu computador.
 
 Para conhecer sem conectar nada, abra com dados fictícios. Nenhuma mensagem sai do computador:
 
@@ -37,7 +37,11 @@ Para conhecer sem conectar nada, abra com dados fictícios. Nenhuma mensagem sai
 
 Tudo fica em `%APPDATA%\Zap Connection`: `crm.db` (leads e conversas), `whatsapp.db` (sessão do aparelho) e `midia`. As chaves ficam no Cofre de Credenciais do Windows. Para fazer backup, feche o programa e copie a pasta. Não compartilhe `whatsapp.db`: ele dá acesso ao seu WhatsApp.
 
-A IA usa o modelo `claude-opus-5-6`, com troca automática de modelo quando um pedido é recusado. Ela recebe a ficha e a conversa do lead, e a Anthropic guarda esses dados por 30 dias.
+A IA recebe a ficha e a conversa do lead. Com Ollama ou LM Studio, nada sai do computador. Nos outros casos, os dados vão para o provedor escolhido e seguem as regras dele; modelos gratuitos podem usar as conversas para treino.
+
+## Provedores de IA
+
+Claude (padrão), OpenRouter, OpenAI, Google Gemini, Groq, DeepSeek, Mistral, xAI, Ollama, LM Studio ou qualquer endereço compatível com a API da OpenAI. Escolha o provedor e o modelo em **Ajustes > Lumen AI** e use **Testar a IA** antes de ligar o modo automático. O login de assinaturas como Claude Pro e ChatGPT Plus não funciona aqui: é preciso uma chave de API.
 
 ## Desenvolver
 
@@ -53,7 +57,7 @@ Outra pasta de dados: `--dados C:\pasta`. Busca real no OpenStreetMap: `cargo te
 | `src/db.rs`, `src/crm.rs` | banco SQLite e regras dos leads |
 | `src/engine.rs` | fila de envio, IA, retomadas e campanhas |
 | `src/wa.rs` | conexão com o WhatsApp e simulador |
-| `src/ai.rs`, `src/search.rs` | Claude e busca de empresas |
+| `src/ai.rs`, `src/search.rs` | provedores de IA e busca de empresas |
 | `src/ui/` | telas em egui |
 
 ## Licença

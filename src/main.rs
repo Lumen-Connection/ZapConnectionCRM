@@ -29,8 +29,9 @@ fn run() -> anyhow::Result<()> {
     let c = if demo { let c = db::open(std::path::Path::new(":memory:"))?; demo::fill(&c)?; c } else { db::open(&dir.join("crm.db"))? };
     let core = engine::Core::new(c, dir, demo, rt.handle().clone());
     if !demo { engine::load_keys(&core); }
-    engine::start(&core);
-    if wa::has_session(&core) { wa::connect(&core); }
+    // Antes de saber o nome da empresa nada conecta nem envia: a tela de primeiro uso liga o resto.
+    let ready = db::settings(&core.db()).ready;
+    if ready { engine::start(&core); if wa::has_session(&core) { wa::connect(&core); } }
 
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icone.png"))?;
     let viewport = eframe::egui::ViewportBuilder::default().with_inner_size([1320.0, 820.0]).with_min_inner_size([960.0, 600.0]).with_icon(icon).with_title("Zap Connection");

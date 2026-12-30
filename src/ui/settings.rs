@@ -1,8 +1,9 @@
 //! Ajustes: conexão, IA, ritmo de envio, empresa e links de captação.
 use super::{chats::encode, *};
+use crate::ai;
 
-pub struct State { pub tab: u8, pub form: Settings, ai_key: String, google_key: String, origin: String }
-impl State { pub fn new(s: &Settings) -> Self { Self { tab: 0, form: s.clone(), ai_key: String::new(), google_key: String::new(), origin: "Instagram".into() } } }
+pub struct State { pub tab: u8, pub form: Settings, ai_key: String, google_key: String, origin: String, search: String }
+impl State { pub fn new(s: &Settings) -> Self { Self { tab: 0, form: s.clone(), ai_key: String::new(), google_key: String::new(), origin: "Instagram".into(), search: String::new() } } }
 
 impl App {
     pub fn settings_page(&mut self, ui: &mut Ui) {
@@ -17,8 +18,10 @@ impl App {
         let t = self.t;
         ui.add_space(8.0);
         let dirty = self.settings.form != self.data.settings;
+        let named = !self.settings.form.company.trim().is_empty();
+        if !named { ui.label(RichText::new("O nome da empresa é obrigatório.").small().color(t.alert)); }
         ui.horizontal(|ui| {
-            if primary(ui, &t, "Salvar", dirty) {
+            if primary(ui, &t, "Salvar", dirty && named) {
                 let f = &mut self.settings.form;
                 if f.hour_end <= f.hour_start { f.hour_end = (f.hour_start + 1).min(24); }
                 let f = f.clone();
@@ -59,6 +62,7 @@ impl App {
     }
     fn set_ai(&mut self, ui: &mut Ui) {
         let t = self.t;
+        self.set_provider(ui);
         ui.label(h2("Quanto a IA pode fazer sozinha"));
         for (v, n, d) in [("manual", "Só quando eu pedir", "A IA sugere respostas pelo botão na conversa."), ("aprovacao", "Escreve e espera aprovação", "Cada resposta vira um rascunho para você revisar."), ("automatico", "Responde sozinha", "Chama você quando pedem preço, reunião ou uma pessoa.")] {
             ui.radio_value(&mut self.settings.form.autonomy, v.into(), n);
@@ -70,16 +74,78 @@ impl App {
         area(ui, &t, "Tom de voz", &mut self.settings.form.tone, 2);
         area(ui, &t, "Regras que a IA deve seguir", &mut self.settings.form.rules, 3);
         self.save_bar(ui);
-        ui.add_space(14.0);
-        ui.label(h2("Chave da IA"));
-        if self.core.demo { ui.label(RichText::new("A IA fica desligada na demonstração.").color(t.mute)); return; }
-        ui.label(if self.core.ai_on() { "A IA está ligada." } else { "A IA está desligada. As campanhas usam o texto do modelo, sem IA." });
-        ui.label(RichText::new("Crie a chave em platform.claude.com. O uso é cobrado na sua conta da Anthropic, que guarda as conversas por 30 dias. A chave fica no Cofre de Credenciais do Windows.").small().color(t.mute));
-        ui.add(egui::TextEdit::singleline(&mut self.settings.ai_key).password(true).hint_text("Cole a chave").desired_width(f32::INFINITY).margin(Margin::symmetric(10, 8)));
+    }
+    fn set_provider(&mut self, ui: &mut Ui) {
+        let t = self.t;
+        ui.label(h2("Qual IA usar"));
+        if self.core.demo { ui.label(RichText::new("A IA fica desligada na demonstração.").color(t.mute)); ui.add_space(14.0); return; }
+        let list: Vec<(&str, &str)> = ai::PROVIDERS.iter().map(|p| (p.id, p.name)).collect();
+        if choose(ui, &t, "Provedor", &mut self.settings.form.ai_provider, &list) { self.settings.ai_key.clear(); self.settings.search.clear(); self.apply_ai(); if !ai::provider(&self.settings.form.ai_provider).local() && self.settings.form.ai_provider != "outro" { engine::list_models(&self.core); } }
+        let p = ai::provider(&self.settings.form.ai_provider);
+        let has_key = self.core.ai_key.load(Ordering::Relaxed);
+        if !p.note.is_empty() { ui.label(RichText::new(p.note).small().color(t.mute)); }
+        if p.id == "outro" {
+            field_hint(ui, &t, "Endereço", &mut self.settings.form.ai_url, "https://exemplo.com/v1");
+            if self.settings.form.ai_url != self.data.settings.ai_url && primary(ui, &t, "Usar este endereço", !self.settings.form.ai_url.trim().is_empty()) {
+                match ai::check_url(&self.settings.form.ai_url) { Ok(u) => { self.settings.form.ai_url = u; self.apply_ai(); engine::list_models(&self.core); } Err(e) => self.core.toast(e.to_string(), true) }
+            }
+        }
+        if p.needs_key() || p.id == "outro" {
+            ui.add_space(4.0);
+            ui.label(RichText::new(if has_key { "Chave guardada no Cofre de Credenciais do Windows." } else { "A chave fica no Cofre de Credenciais do Windows. O uso é cobrado na sua conta do provedor." }).small().color(t.mute));
+            if !has_key || !self.settings.ai_key.is_empty() { ui.add(egui::TextEdit::singleline(&mut self.settings.ai_key).password(true).hint_text("Cole a chave").desired_width(f32::INFINITY).margin(Margin::symmetric(10, 8))); }
+            ui.horizontal(|ui| {
+                if !has_key && primary(ui, &t, "Guardar chave", !self.settings.ai_key.trim().is_empty()) { self.key(&p.secret(), true); if p.id != "outro" || !self.data.settings.ai_url.is_empty() { engine::list_models(&self.core); } }
+                if !has_key && p.needs_key() && btn(ui, &t, "Criar uma chave", true) { let _ = open::that_detached(p.keys); }
+                if has_key && btn(ui, &t, "Remover chave", true) { self.settings.ai_key.clear(); self.key(&p.secret(), false); }
+            });
+        }
+        ui.add_space(4.0);
+        self.pick_model(ui, p);
         ui.horizontal(|ui| {
-            if primary(ui, &t, "Guardar chave", !self.settings.ai_key.trim().is_empty()) { self.key("anthropic", true); }
-            if self.core.ai_on() && btn(ui, &t, "Remover chave", true) { self.settings.ai_key.clear(); self.key("anthropic", false); }
+            let on = self.core.ai_on();
+            let busy = self.core.is_busy("testeia");
+            if on && btn(ui, &t, if busy { "Testando" } else { "Testar a IA" }, !busy) { engine::test_ai(&self.core); }
+            ui.label(RichText::new(if on { "A IA está ligada." } else { "A IA está desligada. As campanhas usam o texto do modelo, sem IA." }).color(if on { t.ok } else { t.mute }));
         });
+        ui.label(RichText::new(if p.local() { "A ficha e a conversa do lead ficam neste computador.".to_string() } else { format!("Para escrever, a IA envia a ficha e a conversa do lead para {}.", if p.id == "outro" { "o endereço acima" } else if p.id == "anthropic" { "a Anthropic" } else { p.short() }) }).small().color(t.mute));
+        ui.add_space(14.0);
+    }
+    fn pick_model(&mut self, ui: &mut Ui, p: &ai::Provider) {
+        let t = self.t;
+        let now = self.settings.form.ai_model();
+        let (of, list) = self.core.models.lock().unwrap().clone();
+        ui.label(RichText::new(if now.is_empty() { "Escolha o modelo".to_string() } else { format!("Modelo: {now}") }).font(bold(14.0)));
+        let busy = self.core.is_busy("modelos");
+        if of != p.id || list.is_empty() {
+            if btn(ui, &t, if busy { "Buscando modelos" } else if now.is_empty() { "Ver modelos" } else { "Trocar modelo" }, !busy) { engine::list_models(&self.core); }
+            return;
+        }
+        let q = self.settings.search.trim().to_lowercase();
+        if list.len() > 8 { field_hint(ui, &t, &format!("Procurar entre {} modelos", list.len()), &mut self.settings.search, if p.id == "openrouter" { "claude, gpt, gratuito" } else { "Nome do modelo" }); }
+        if p.id == "openrouter" { ui.label(RichText::new("Preço por 1 milhão de tokens: entrada / saída.").small().color(t.mute)); }
+        let found: Vec<&ai::Model> = list.iter().filter(|m| q.split_whitespace().all(|w| m.id.to_lowercase().contains(w) || m.note.to_lowercase().contains(w))).collect();
+        let mut pick = None;
+        if found.is_empty() { ui.label(RichText::new("Nenhum modelo com esse nome.").color(t.mute)); }
+        egui::ScrollArea::vertical().id_salt("modelos").max_height(218.0).auto_shrink([false, true]).show_rows(ui, 30.0, found.len(), |ui, rows| for m in &found[rows] {
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 30.0), Sense::click());
+            let on = m.id == now;
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, &m.id));
+            if on || resp.hovered() || resp.has_focus() { ui.painter().rect_filled(r, 8, if on { t.solid } else { t.sunk }); }
+            let w = r.width() * 0.62;
+            line(ui, r.min + vec2(10.0, 7.0), w - 16.0, &m.id, if on { bold(13.5) } else { reg(13.5) }, t.ink);
+            line(ui, r.min + vec2(w, 7.0), r.width() - w - 8.0, &m.note, reg(12.5), if m.note == "Gratuito" { t.ok } else { t.mute });
+            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() { pick = Some(m.id.clone()); }
+        });
+        if let Some(id) = pick { self.settings.form.ai_models.insert(p.id.into(), id); self.apply_ai(); }
+        ui.add_space(4.0);
+    }
+    /// Provedor e modelo valem na hora, sem mexer nos outros campos ainda não salvos.
+    fn apply_ai(&mut self) {
+        let f = self.settings.form.clone();
+        self.act(|c| { let mut s = settings(c); (s.ai_provider, s.ai_models, s.ai_url) = (f.ai_provider, f.ai_models, if ai::check_url(&f.ai_url).is_ok() { f.ai_url } else { s.ai_url }); save_settings(c, &s) });
+        engine::load_keys(&self.core);
+        self.core.changed();
     }
     fn key(&mut self, name: &str, saved: bool) {
         let v = if name == "google" { std::mem::take(&mut self.settings.google_key) } else { std::mem::take(&mut self.settings.ai_key) };
@@ -123,6 +189,41 @@ impl App {
             if btn(ui, &t, "Guardar chave", !self.settings.google_key.trim().is_empty()) { self.key("google", true); }
             if self.core.google.lock().unwrap().is_some() && btn(ui, &t, "Remover chave", true) { self.settings.google_key.clear(); self.key("google", false); }
         });
+    }
+    /// Primeiro uso: nada mais aparece até a pessoa dizer em nome de qual empresa vai escrever.
+    pub fn setup_page(&mut self, ui: &mut Ui) {
+        let t = self.t;
+        scroll("primeiro_uso").show(ui, |ui| ui.vertical_centered(|ui| {
+            ui.add_space(((ui.ctx().content_rect().height() - 560.0) / 2.0).max(8.0));
+            ui.allocate_ui_with_layout(vec2(480.0, 0.0), Layout::top_down(Align::Min), |ui| {
+                ui.horizontal(|ui| { logo(ui, 34.0); ui.label(RichText::new("Zap Connection").font(bold(16.5))); });
+                ui.add_space(14.0);
+                ui.label(RichText::new("Qual é a sua empresa?").font(bold(23.0)));
+                ui.label(RichText::new("As mensagens e a IA se apresentam com este nome. Você pode mudar depois em Ajustes.").color(t.mute));
+                ui.add_space(8.0);
+                let f = &mut self.settings.form;
+                let r = field(ui, &t, "Nome da empresa (obrigatório)", &mut f.company);
+                if ui.ctx().memory(|m| m.focused().is_none()) && f.company.is_empty() { r.request_focus(); }
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                field_hint(ui, &t, "Site", &mut f.site, "Opcional");
+                area(ui, &t, "O que vocês oferecem", &mut f.offer, 4);
+                ui.label(RichText::new("Opcional. Ajuda a IA a explicar o seu trabalho.").small().color(t.mute));
+                ui.add_space(10.0);
+                let ok = !f.company.trim().is_empty();
+                if (primary(ui, &t, "Começar a usar", ok) || enter) && ok {
+                    f.ready = true;
+                    f.company = f.company.trim().into();
+                    let s = f.clone();
+                    if self.act(|c| save_settings(c, &s)).is_some() {
+                        self.data.settings = s;
+                        engine::start(&self.core);
+                        if wa::has_session(&self.core) { wa::connect(&self.core); }
+                        self.page = Page::Settings;
+                        self.settings.tab = 0;
+                    } else { self.settings.form.ready = false; }
+                }
+            });
+        }));
     }
     fn set_about(&mut self, ui: &mut Ui) {
         let t = self.t;

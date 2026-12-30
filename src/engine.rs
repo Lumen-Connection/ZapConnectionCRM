@@ -9,7 +9,7 @@ pub struct Core {
     pub db: Mutex<Connection>, pub rt: tokio::runtime::Handle, pub ctx: OnceLock<eframe::egui::Context>, pub dir: PathBuf, pub demo: bool,
     pub version: AtomicU64, pub alert: AtomicBool, pub wa: Mutex<wa::Info>, pub link: Mutex<Option<wa::Link>>,
     pub toasts: Mutex<Vec<(String, bool)>>, pub busy: Mutex<HashSet<String>>, pub suggestion: Mutex<HashMap<i64, String>>,
-    pub ai: Mutex<Option<anthropic::Client>>, pub google: Mutex<Option<String>>,
+    pub ai: Mutex<Option<ai::Ai>>, pub ai_key: AtomicBool, pub models: Mutex<(String, Vec<ai::Model>)>, pub google: Mutex<Option<String>>,
     sending: tokio::sync::Mutex<()>, waiting: Mutex<HashMap<i64, u64>>, pub ai_wait: Duration,
 }
 pub type Shared = Arc<Core>;
@@ -20,7 +20,7 @@ impl Core {
     pub fn new(db: Connection, dir: PathBuf, demo: bool, rt: tokio::runtime::Handle) -> Shared {
         Arc::new(Self { db: Mutex::new(db), rt, ctx: OnceLock::new(), dir, demo, version: AtomicU64::new(1), alert: AtomicBool::new(false),
             wa: Mutex::new(wa::Info::new(demo)), link: Mutex::new(None), toasts: Default::default(), busy: Default::default(), suggestion: Default::default(),
-            ai: Mutex::new(None), google: Mutex::new(None), sending: Default::default(), waiting: Default::default(), ai_wait: Duration::from_secs(8) })
+            ai: Mutex::new(None), ai_key: AtomicBool::new(false), models: Default::default(), google: Mutex::new(None), sending: Default::default(), waiting: Default::default(), ai_wait: Duration::from_secs(8) })
     }
     pub fn db(&self) -> MutexGuard<'_, Connection> { self.db.lock().unwrap_or_else(|e| e.into_inner()) }
     pub fn media(&self, file: &str) -> PathBuf { self.dir.join("midia").join(file) }
@@ -41,14 +41,39 @@ impl Core {
     }
 }
 
-/// Lê as chaves do Cofre de Credenciais do Windows (ou do ambiente) e liga a IA e o Google Places.
+fn secret(k: &str, env: &str) -> Option<String> { keyring::Entry::new("Zap Connection", k).ok().and_then(|e| e.get_password().ok()).or_else(|| std::env::var(env).ok()).filter(|v| !v.trim().is_empty()) }
+fn ai_secret(s: &Settings) -> Option<String> { secret(&ai::provider(&s.ai_provider).secret(), if s.ai_provider == "anthropic" { "ANTHROPIC_API_KEY" } else { "" }) }
+/// Lê as chaves do Cofre de Credenciais do Windows (ou do ambiente) e liga a IA escolhida e o Google Places.
 pub fn load_keys(core: &Core) {
-    let get = |k: &str, env: &str| keyring::Entry::new("Zap Connection", k).ok().and_then(|e| e.get_password().ok()).or_else(|| std::env::var(env).ok()).filter(|v| !v.trim().is_empty());
-    set_ai(core, get("anthropic", "ANTHROPIC_API_KEY"));
-    *core.google.lock().unwrap() = get("google", "GOOGLE_PLACES_API_KEY");
+    let s = settings(&core.db());
+    let key = ai_secret(&s);
+    core.ai_key.store(key.is_some(), Ordering::Relaxed);
+    *core.ai.lock().unwrap() = ai::Ai::from(&s, key);
+    *core.google.lock().unwrap() = secret("google", "GOOGLE_PLACES_API_KEY");
 }
-pub fn set_ai(core: &Core, key: Option<String>) {
-    *core.ai.lock().unwrap() = key.and_then(|k| anthropic::Client::builder().api_key(k.trim()).timeout(Duration::from_secs(90)).build().ok());
+/// Busca a lista de modelos do provedor escolhido.
+pub fn list_models(core: &Shared) {
+    let me = core.clone();
+    core.task("modelos", async move {
+        let s = settings(&me.db());
+        let id = s.ai_provider.clone();
+        let key = ai_secret(&s);
+        let l = tokio::task::spawn_blocking(move || ai::models(&s, key)).await??;
+        if l.is_empty() { return Err(anyhow!("Nenhum modelo de texto encontrado neste provedor.")); }
+        *me.models.lock().unwrap() = (id, l);
+        Ok(())
+    });
+}
+/// Faz um pedido fictício para conferir chave, modelo e formato.
+pub fn test_ai(core: &Shared) {
+    let me = core.clone();
+    core.task("testeia", async move {
+        let Some(ai) = me.ai.lock().unwrap().clone() else { return Ok(()) };
+        let p = ai::sample(&settings(&me.db()));
+        let o = ai.write(p).await?;
+        me.toast(format!("A IA funcionou e escreveu: {}", o.mensagem.chars().take(160).collect::<String>()), false);
+        Ok(())
+    });
 }
 /// Guarda ou apaga uma chave no Cofre de Credenciais do Windows.
 pub fn save_key(core: &Core, name: &str, value: &str) -> Res<()> {
@@ -106,12 +131,12 @@ pub fn apply_insight(c: &Connection, id: i64, o: &AiOut) -> Res<()> {
 }
 /// Escreve com a IA, ou com o modelo da campanha quando a IA está desligada.
 pub async fn compose(core: &Shared, task: Task, id: i64, hint: &str) -> Res<AiOut> {
-    let client = core.ai.lock().unwrap().clone();
-    if let Some(client) = client {
+    let ai = core.ai.lock().unwrap().clone();
+    if let Some(ai) = ai {
         let p = { let c = core.db(); ai::prompt(&c, task, &lead(&c, id)?, hint)? };
-        return ai::write(&client, p).await;
+        return ai.write(p).await;
     }
-    if task == Task::Reply { return Err(anyhow!("A IA está desligada. Informe a chave em Ajustes para usar sugestões.")); }
+    if task == Task::Reply { return Err(anyhow!("A IA está desligada. Escolha uma em Ajustes para usar sugestões.")); }
     let c = core.db();
     let (l, s) = (lead(&c, id)?, settings(&c));
     let own: Option<String> = val(&c, "SELECT template FROM campaigns WHERE id=?", [l.campaign_id])?;
@@ -256,7 +281,7 @@ mod tests {
         let api = MockHttpClient::new();
         let t = json(&chama);
         api.push_message(BetaMessage::mock(t));
-        *core.ai.lock().unwrap() = Some(api.client());
+        *core.ai.lock().unwrap() = Some(ai::Ai::Claude(api.client(), ai::MODEL.into()));
         api
     }
     fn json(chama: &bool) -> String { format!(r#"{{"mensagem":" Claro! ","temperatura":"quente","qualificado":true,"necessidade":"Site","orcamento":"","urgencia":"","proximo_passo":"Reunião","chamar_pessoa":{chama}}}"#) }

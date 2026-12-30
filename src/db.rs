@@ -95,22 +95,35 @@ pub fn log(c: &Connection, kind: &str, detail: &str, lead: Option<i64>) -> Res<(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Só fica verdadeiro depois que a pessoa informa a empresa, no primeiro uso.
+    pub ready: bool,
     pub company: String, pub offer: String, pub tone: String, pub rules: String, pub site: String,
     /// manual, aprovacao ou automatico
     pub autonomy: String,
+    /// Provedor da IA, um modelo escolhido para cada provedor e o endereço usado em "Outro endereço".
+    pub ai_provider: String, pub ai_models: std::collections::BTreeMap<String, String>, pub ai_url: String,
     pub daily_limit: i64, pub min_interval_sec: i64, pub hour_start: u32, pub hour_end: u32, pub weekends: bool,
     pub followup_days: i64, pub followup_max: i64, pub goal_contacts: i64, pub goal_meetings: i64, pub dark: bool,
 }
 impl Default for Settings {
     fn default() -> Self { Self {
-        company: "Lumen Connection".into(),
-        offer: "Estúdio de engenharia de software e produção digital em João Pessoa. Criamos sites, aplicativos, sistemas sob medida, assistentes de IA integrados ao WhatsApp, edição de vídeo, identidade visual, modelagem 3D e VFX.".into(),
+        ready: false, company: String::new(),
+        offer: String::new(),
         tone: "Próximo, direto e profissional. Frases curtas, sem jargão e sem pressão.".into(),
         rules: "Não informe preços nem prazos sem confirmação da equipe.".into(),
-        site: "https://lumenconnection.com.br".into(), autonomy: "aprovacao".into(),
+        site: String::new(), autonomy: "aprovacao".into(),
+        ai_provider: "anthropic".into(), ai_models: Default::default(), ai_url: String::new(),
         daily_limit: 30, min_interval_sec: 120, hour_start: 9, hour_end: 18, weekends: false,
         followup_days: 3, followup_max: 2, goal_contacts: 60, goal_meetings: 4, dark: true,
     } }
+}
+impl Settings {
+    pub fn ai_model(&self) -> String { self.ai_models.get(&self.ai_provider).cloned().unwrap_or_else(|| if self.ai_provider == "anthropic" { crate::ai::MODEL.into() } else { String::new() }) }
+    /// O que a tela de primeiro uso mostra. A primeira publicação gravava os dados da Lumen sem perguntar: eles não valem como resposta.
+    pub fn first_run(mut self) -> Self {
+        if self.company.trim() == "Lumen Connection" { (self.company, self.offer, self.site) = Default::default(); }
+        self
+    }
 }
 pub fn settings(c: &Connection) -> Settings {
     val::<String>(c, "SELECT v FROM settings WHERE k='app'", []).ok().flatten().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
@@ -118,4 +131,19 @@ pub fn settings(c: &Connection) -> Settings {
 pub fn save_settings(c: &Connection, s: &Settings) -> Res<()> {
     c.execute("INSERT INTO settings(k,v) VALUES('app',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [serde_json::to_string(s)?])?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn primeiro_uso_pede_a_empresa() {
+        let c = open(std::path::Path::new(":memory:")).unwrap();
+        let s = settings(&c);
+        assert!(!s.ready && s.company.is_empty() && s.offer.is_empty() && s.site.is_empty());
+        // Ajustes gravados pela primeira publicação não têm o campo `ready`.
+        let old = |company: &str| { c.execute("INSERT INTO settings(k,v) VALUES('app',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [format!(r#"{{"company":"{company}","offer":"X","daily_limit":12}}"#)]).unwrap(); let s = settings(&c); assert!(!s.ready); s.first_run() };
+        let s = old("Lumen Connection");
+        assert_eq!((s.company.as_str(), s.offer.as_str(), s.daily_limit), ("", "", 12));
+        assert_eq!(old("Padaria Sol").company, "Padaria Sol");
+    }
 }

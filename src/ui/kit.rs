@@ -137,7 +137,7 @@ pub fn choose(ui: &mut Ui, t: &Theme, label: &str, v: &mut String, items: &[(&st
     ui.add_space(-4.0);
     let old = v.clone();
     let shown = items.iter().find(|i| i.0 == v).map_or("Escolha", |i| i.1);
-    egui::ComboBox::from_id_salt(label).selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| for (id, n) in items { ui.selectable_value(v, id.to_string(), *n); });
+    egui::ComboBox::from_id_salt(label).selected_text(shown).width(ui.available_width()).height(470.0).show_ui(ui, |ui| for (id, n) in items { ui.selectable_value(v, id.to_string(), *n); });
     ui.add_space(2.0);
     old != *v
 }

@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 pub fn fill(c: &Connection) -> Res<()> {
     let (min, day) = (60_000i64, 86_400_000i64);
     let n = now();
-    save_settings(c, &Settings { hour_start: 0, hour_end: 24, weekends: true, min_interval_sec: 30, ..settings(c) })?;
+    save_settings(c, &Settings { ready: true, company: "Lumen Connection".into(), hour_start: 0, hour_end: 24, weekends: true, min_interval_sec: 30, ..settings(c) })?;
     c.execute("INSERT INTO campaigns(name,segment,city,uf,quantity,icp,signal,template,created_at) VALUES('Clínicas de João Pessoa','saude','João Pessoa','PB',50,'Clínicas pequenas que agendam por telefone','sem_site','Olá! Aqui é da Lumen Connection. Encontrei a {empresa} em {cidade}. Vocês já têm agendamento online? Se preferir não receber mensagens, é só avisar.',?)", [n - 9 * day])?;
     let camp = c.last_insert_rowid();
     let mut k = 0;
