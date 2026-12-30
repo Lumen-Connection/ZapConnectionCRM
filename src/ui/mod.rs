@@ -1,6 +1,6 @@
 //! Interface em egui. Os dados vêm do banco local e só são relidos quando algo muda.
 mod board; mod campaigns; mod chats; mod dialogs; pub mod icons; pub mod kit; mod leads; mod results; #[cfg(debug_assertions)] mod robot; mod settings; mod work;
-use crate::{crm::*, db::*, engine::{self, Shared}, wa};
+use crate::{crm::*, db::*, engine::{self, Shared}, update, wa};
 use eframe::egui::{self, Align, CornerRadius, CursorIcon, Frame, Key, Layout, Margin, Modifiers, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use kit::*;
 use std::{collections::HashMap, sync::atomic::Ordering, time::Instant};
@@ -108,7 +108,21 @@ impl App {
             line(ui, r.min + vec2(34.0, 9.0), r.width() - 44.0, title, bold(13.5), t.ink);
             line(ui, r.min + vec2(34.0, 27.0), r.width() - 44.0, &sub, reg(12.5), t.mute);
             if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() { self.page = Page::Settings; self.settings.tab = 0; }
+            let (title, ready) = match self.core.update.lock().unwrap().clone() { update::State::Ready(v) => (format!("Versão {v} pronta"), true), update::State::Manual(v) => (format!("Nova versão {v}"), false), _ => return };
+            ui.add_space(2.0);
+            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
+            ui.painter().rect(r, 13, t.solid, Stroke::new(1.0, if resp.hovered() || resp.has_focus() { t.gold } else { t.line }), StrokeKind::Inside);
+            ui.painter().text(r.left_center() + vec2(18.0, 0.0), egui::Align2::CENTER_CENTER, if ready { icons::REFRESH_CW } else { icons::DOWNLOAD }, reg(15.0), t.gold_ink);
+            line(ui, r.min + vec2(34.0, 9.0), r.width() - 44.0, &title, bold(13.5), t.ink);
+            line(ui, r.min + vec2(34.0, 27.0), r.width() - 44.0, if ready { "Clique para reabrir" } else { "Clique para baixar" }, reg(12.5), t.mute);
+            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() { self.apply_update(ui.ctx(), ready); }
         });
+    }
+    fn apply_update(&mut self, ctx: &egui::Context, ready: bool) {
+        if !ready { let _ = open::that_detached(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest")); return; }
+        self.core.reopen.store(true, Ordering::Relaxed);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
     fn top(&mut self, ui: &mut Ui) {
         let t = self.t;

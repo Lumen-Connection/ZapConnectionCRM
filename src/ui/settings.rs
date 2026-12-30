@@ -1,6 +1,6 @@
 //! Ajustes: conexão, IA, ritmo de envio, empresa e links de captação.
 use super::{chats::encode, *};
-use crate::ai;
+use crate::{ai, update};
 
 pub struct State { pub tab: u8, pub form: Settings, ai_key: String, google_key: String, origin: String, search: String }
 impl State { pub fn new(s: &Settings) -> Self { Self { tab: 0, form: s.clone(), ai_key: String::new(), google_key: String::new(), origin: "Instagram".into(), search: String::new() } } }
@@ -228,6 +228,30 @@ impl App {
     fn set_about(&mut self, ui: &mut Ui) {
         let t = self.t;
         ui.label(h2(concat!("Zap Connection ", env!("CARGO_PKG_VERSION"))));
+        if !self.core.demo {
+            let state = self.core.update.lock().unwrap().clone();
+            let busy = self.core.is_busy("atualizar");
+            ui.label(match &state {
+                update::State::Downloading(v) => format!("Baixando a versão {v}. Pode continuar trabalhando."),
+                update::State::Ready(v) => format!("A versão {v} está pronta e será instalada quando você fechar o programa."),
+                update::State::Manual(v) => format!("A versão {v} saiu, mas o programa não pode gravar na própria pasta. Baixe pelo site."),
+                update::State::Idle => "As atualizações vêm do GitHub e são conferidas antes de instalar. Seus dados não mudam.".into(),
+            });
+            if ui.checkbox(&mut self.settings.form.auto_update, "Atualizar automaticamente").changed() {
+                let on = self.settings.form.auto_update;
+                self.act(|c| { let mut s = settings(c); s.auto_update = on; save_settings(c, &s) });
+                if on { update::check(&self.core, true); }
+            }
+            ui.horizontal(|ui| {
+                match state {
+                    update::State::Ready(_) => if primary(ui, &t, "Reabrir atualizado", true) { self.apply_update(ui.ctx(), true); },
+                    update::State::Manual(_) => if primary(ui, &t, "Baixar", true) { self.apply_update(ui.ctx(), false); },
+                    _ => if btn(ui, &t, if busy { "Procurando" } else { "Procurar atualização" }, !busy) { update::check(&self.core, false); },
+                }
+                if btn(ui, &t, "Ver novidades", true) { let _ = open::that_detached(concat!(env!("CARGO_PKG_REPOSITORY"), "/releases")); }
+            });
+            ui.add_space(10.0);
+        }
         ui.label("© 2026 Lumen Connection. CRM gratuito e de código aberto.");
         ui.label("Você pode usar, estudar, modificar e distribuir este programa sob a licença AGPL-3.0. Quem distribui uma versão modificada, ou a oferece pela internet, precisa liberar o código dela sob a mesma licença.");
         ui.label("O programa é fornecido sem nenhuma garantia. Não tem vínculo com o WhatsApp nem com a Meta.");

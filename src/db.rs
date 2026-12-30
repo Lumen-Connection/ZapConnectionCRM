@@ -103,7 +103,7 @@ pub struct Settings {
     /// Provedor da IA, um modelo escolhido para cada provedor e o endereço usado em "Outro endereço".
     pub ai_provider: String, pub ai_models: std::collections::BTreeMap<String, String>, pub ai_url: String,
     pub daily_limit: i64, pub min_interval_sec: i64, pub hour_start: u32, pub hour_end: u32, pub weekends: bool,
-    pub followup_days: i64, pub followup_max: i64, pub goal_contacts: i64, pub goal_meetings: i64, pub dark: bool,
+    pub followup_days: i64, pub followup_max: i64, pub goal_contacts: i64, pub goal_meetings: i64, pub dark: bool, pub auto_update: bool,
 }
 impl Default for Settings {
     fn default() -> Self { Self {
@@ -114,7 +114,7 @@ impl Default for Settings {
         site: String::new(), autonomy: "aprovacao".into(),
         ai_provider: "anthropic".into(), ai_models: Default::default(), ai_url: String::new(),
         daily_limit: 30, min_interval_sec: 120, hour_start: 9, hour_end: 18, weekends: false,
-        followup_days: 3, followup_max: 2, goal_contacts: 60, goal_meetings: 4, dark: true,
+        followup_days: 3, followup_max: 2, goal_contacts: 60, goal_meetings: 4, dark: true, auto_update: true,
     } }
 }
 impl Settings {

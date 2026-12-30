@@ -1,5 +1,5 @@
 //! O motor: fila de envio, respostas da IA, retomadas e mensagens de campanha.
-use crate::{ai::{self, AiOut, Task}, crm::*, db::*, rules::fill_template, search, wa};
+use crate::{ai::{self, AiOut, Task}, crm::*, db::*, rules::fill_template, search, update, wa};
 use anyhow::anyhow;
 use chrono::{Datelike, Local, Timelike};
 use rusqlite::{Connection, params};
@@ -10,6 +10,7 @@ pub struct Core {
     pub version: AtomicU64, pub alert: AtomicBool, pub wa: Mutex<wa::Info>, pub link: Mutex<Option<wa::Link>>,
     pub toasts: Mutex<Vec<(String, bool)>>, pub busy: Mutex<HashSet<String>>, pub suggestion: Mutex<HashMap<i64, String>>,
     pub ai: Mutex<Option<ai::Ai>>, pub ai_key: AtomicBool, pub models: Mutex<(String, Vec<ai::Model>)>, pub google: Mutex<Option<String>>,
+    pub update: Mutex<update::State>, pub reopen: AtomicBool,
     sending: tokio::sync::Mutex<()>, waiting: Mutex<HashMap<i64, u64>>, pub ai_wait: Duration,
 }
 pub type Shared = Arc<Core>;
@@ -20,7 +21,7 @@ impl Core {
     pub fn new(db: Connection, dir: PathBuf, demo: bool, rt: tokio::runtime::Handle) -> Shared {
         Arc::new(Self { db: Mutex::new(db), rt, ctx: OnceLock::new(), dir, demo, version: AtomicU64::new(1), alert: AtomicBool::new(false),
             wa: Mutex::new(wa::Info::new(demo)), link: Mutex::new(None), toasts: Default::default(), busy: Default::default(), suggestion: Default::default(),
-            ai: Mutex::new(None), ai_key: AtomicBool::new(false), models: Default::default(), google: Mutex::new(None), sending: Default::default(), waiting: Default::default(), ai_wait: Duration::from_secs(8) })
+            ai: Mutex::new(None), ai_key: AtomicBool::new(false), models: Default::default(), google: Mutex::new(None), update: Default::default(), reopen: AtomicBool::new(false), sending: Default::default(), waiting: Default::default(), ai_wait: Duration::from_secs(8) })
     }
     pub fn db(&self) -> MutexGuard<'_, Connection> { self.db.lock().unwrap_or_else(|e| e.into_inner()) }
     pub fn media(&self, file: &str) -> PathBuf { self.dir.join("midia").join(file) }

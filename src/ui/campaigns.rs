@@ -40,15 +40,20 @@ impl App {
         let drafts = self.data.drafts.iter().filter(|m| m.kind == "abordagem" && self.data.lead(m.lead_id).is_some_and(|l| l.campaign_id == Some(id))).count();
         let (searching, writing) = (self.core.is_busy(&format!("busca{id}")), self.core.is_busy(&format!("escrever{id}")));
         ui.horizontal(|ui| {
-            ui.label(h2(&c.name));
-            ui.label(RichText::new(format!("{}, {} / {}", segment_name(&c.segment), c.city, c.uf)).color(t.mute));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| if icon(ui, &t, icons::PENCIL, "Editar campanha").clicked() { self.dialog = Some(Dialog::Campaign(c.clone(), false)); });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icon(ui, &t, icons::PENCIL, "Editar campanha").clicked() { self.dialog = Some(Dialog::Campaign(c.clone(), false)); }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(h2(&c.name)).truncate());
+                    ui.add(egui::Label::new(RichText::new(format!("{}, {} / {}", segment_name(&c.segment), c.city, c.uf)).color(t.mute)).truncate());
+                });
+            });
         });
         // Um passo por vez: buscar, aprovar, escrever, revisar.
         ui.horizontal_wrapped(|ui| {
             let next = if !good.is_empty() { 1 } else if left > 0 { 2 } else if drafts > 0 { 3 } else { 0 };
             let b = |ui: &mut Ui, n: usize, s: &str, on: bool| if n == next { primary(ui, &t, s, on) } else { btn(ui, &t, s, on) };
             if b(ui, 0, &if searching { "Buscando empresas".into() } else { format!("{}  Buscar empresas", icons::SEARCH) }, !searching) { crate::engine::find_companies(&self.core, id); }
+            if btn(ui, &t, &format!("{}  Importar planilha", icons::UPLOAD), !self.core.is_busy("importar")) { super::leads::import(&self.core, Some(id)); }
             if !good.is_empty() && b(ui, 1, &format!("Aprovar {} com telefone", good.len()), true) { self.set_list(&good, "aprovado"); }
             if left > 0 && b(ui, 2, &if writing { "Escrevendo mensagens".into() } else { format!("{}  Escrever {left} mensagens", icons::SPARKLES) }, !writing) {
                 let core = self.core.clone();
@@ -57,7 +62,7 @@ impl App {
             if drafts > 0 && b(ui, 3, &format!("Revisar {drafts} mensagens"), true) { self.page = Page::Work; }
         });
         ui.add_space(4.0);
-        if leads.is_empty() { empty(ui, &t, icons::BUILDING_2, if searching { "Consultando o mapa. Isso leva alguns segundos." } else { "Nenhuma empresa ainda. Clique em Buscar empresas." }); return; }
+        if leads.is_empty() { empty(ui, &t, icons::BUILDING_2, if searching { "Consultando o mapa. Isso leva alguns segundos." } else { "Nenhuma empresa ainda. Busque empresas ou importe uma planilha." }); return; }
         let mut act = None;
         ui.spacing_mut().item_spacing.y = 0.0;
         scroll("empresas").show_rows(ui, 56.0, leads.len(), |ui, range| for l in &leads[range] {
@@ -69,9 +74,9 @@ impl App {
             ui.painter().text(r.left_center() + vec2(22.0, 0.0), egui::Align2::CENTER_CENTER, l.score.to_string(), bold(15.0), if faded { t.mute } else if l.score >= 70 { t.gold_ink } else { t.ink });
             let x = r.min.x + 50.0;
             let w = r.width() - 50.0;
-            line(ui, pos2(x, r.min.y + 9.0), w * 0.42, &l.name, bold(14.0), if faded { t.mute } else { t.ink });
-            line(ui, pos2(x, r.min.y + 30.0), w * 0.42, if l.address.is_empty() { "Endereço não informado" } else { &l.address }, reg(12.5), t.mute);
-            let x2 = x + w * 0.44;
+            line(ui, pos2(x, r.min.y + 9.0), w * 0.35, &l.name, bold(14.0), if faded { t.mute } else { t.ink });
+            line(ui, pos2(x, r.min.y + 30.0), w * 0.35, if l.address.is_empty() { "Endereço não informado" } else { &l.address }, reg(12.5), t.mute);
+            let x2 = x + w * 0.36;
             line(ui, pos2(x2, r.min.y + 9.0), w * 0.28, &l.phone.as_deref().map(show_phone).unwrap_or_else(|| "Sem telefone".into()), reg(13.5), if l.phone.is_some() { t.ink } else { t.mute });
             line(ui, pos2(x2, r.min.y + 30.0), w * 0.28, if l.website.is_empty() { "Site não encontrado" } else { &l.website }, reg(12.5), t.mute);
             if l.list_status == "pendente" {

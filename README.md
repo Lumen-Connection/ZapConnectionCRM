@@ -21,7 +21,7 @@ Para conhecer sem conectar nada, abra com dados fictícios. Nenhuma mensagem sai
 
 - **Conversas**: recebe e envia texto e arquivos, mostra quem espera resposta e há quanto tempo.
 - **Funil, Agenda e Retornos**: etapas, valores, reuniões e lembretes de cada lead.
-- **Campanhas**: busca empresas por segmento e cidade, você aprova a lista e cada primeira mensagem.
+- **Campanhas**: busca empresas por segmento e cidade ou importa uma planilha, você aprova a lista e cada primeira mensagem.
 - **Leads**: importa e exporta planilhas CSV.
 - **Captação**: links do WhatsApp que marcam de onde o lead veio.
 - **Lumen AI**: sugere, espera aprovação ou responde sozinha, conforme o ajuste.
@@ -32,6 +32,10 @@ Para conhecer sem conectar nada, abra com dados fictícios. Nenhuma mensagem sai
 - O CRM recebe e envia enquanto está aberto, inclusive minimizado.
 - Quem pede para não receber mensagens é marcado e sai de todas as filas.
 - Sem chave do Google Places, a busca usa o OpenStreetMap, em que poucas empresas têm telefone.
+
+## Atualizações
+
+O programa procura versões novas no GitHub ao abrir e a cada 6 horas. Ele baixa em segundo plano, confere o arquivo (SHA-256) e instala quando você fecha ou clica em **Versão pronta**. Leads, conversas e ajustes não mudam. Para desligar: **Ajustes > Sobre**. A versão 0.1.0 não tem essa função: quem a usa precisa baixar a 0.1.1 uma vez pelo site.
 
 ## Dados
 
@@ -58,6 +62,7 @@ Outra pasta de dados: `--dados C:\pasta`. Busca real no OpenStreetMap: `cargo te
 | `src/engine.rs` | fila de envio, IA, retomadas e campanhas |
 | `src/wa.rs` | conexão com o WhatsApp e simulador |
 | `src/ai.rs`, `src/search.rs` | provedores de IA e busca de empresas |
+| `src/update.rs` | atualização pelo GitHub |
 | `src/ui/` | telas em egui |
 
 ## Licença
